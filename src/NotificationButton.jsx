@@ -75,12 +75,18 @@ export default function NotificationButton({ groupId, user }) {
     }
 
     return (
-        <div style={{ marginTop: "16px" }}>
-            <button onClick={handleEnable} disabled={loading}>
-                {loading ? "Enabling..." : "Enable notifications 🔔"}
+        <div className="notification-button-wrapper">
+            <button
+                className="btn btn-secondary"
+                onClick={handleEnable}
+                disabled={loading}
+            >
+                {loading ? "Enabling..." : "🔔 Enable notifications"}
             </button>
 
-            {status && <p>{status}</p>}
+            {status && (
+                <p className="notification-status">{status}</p>
+            )}
         </div>
     );
 }

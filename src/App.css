@@ -1207,3 +1207,230 @@ textarea.field {
     padding-left: 12px;
   }
 }
+
+
+.account-panel {
+  width: 100%;
+  max-width: 450px;
+}
+
+.auth-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  padding: 5px;
+  margin-top: 25px;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  background: #0d121b;
+}
+
+.auth-tab {
+  min-height: 42px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.auth-tab.active {
+  background: #263329;
+  color: var(--green);
+}
+
+.account-panel .form-stack {
+  margin-top: 18px;
+}
+
+
+/* =====================================
+   REDESIGNED GROUP LAYOUT
+   ===================================== */
+
+.group-layout-redesigned {
+  display: block;
+  width: 100%;
+}
+
+.group-main-full {
+  width: 100%;
+  max-width: none;
+  min-width: 0;
+}
+
+.activity-panel-full {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.activity-divider {
+  height: 1px;
+  width: 100%;
+  background: var(--border-color, rgba(255, 255, 255, 0.1));
+  margin: 24px 0;
+}
+
+.members-panel-full {
+  width: 100%;
+  box-sizing: border-box;
+  margin-top: 22px;
+}
+
+.member-grid-full {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+  width: 100%;
+}
+
+.member-grid-full .member-item {
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.other-groups-full {
+  width: 100%;
+  box-sizing: border-box;
+  margin-top: 22px;
+}
+
+.switch-group-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.switch-group-list .switch-group {
+  flex: 1 1 220px;
+  max-width: 350px;
+}
+
+@media (max-width: 600px) {
+  .member-grid-full {
+    grid-template-columns: 1fr;
+  }
+
+  .switch-group-list {
+    flex-direction: column;
+  }
+
+  .switch-group-list .switch-group {
+    max-width: none;
+    width: 100%;
+  }
+}
+
+
+/* Compact group header */
+.group-hero-compact {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 16px 22px;
+  min-height: unset;
+}
+
+.group-hero-info h1 {
+  margin: 4px 0;
+  line-height: 1.15;
+}
+
+.group-hero-info p {
+  margin: 4px 0 0;
+}
+
+.hero-actions-compact {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  flex-wrap: nowrap;
+  flex-shrink: 0;
+}
+
+@media (max-width: 650px) {
+  .group-hero-compact {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 12px;
+    padding: 14px 16px;
+  }
+
+  .hero-actions-compact {
+    width: 100%;
+    justify-content: flex-start;
+    flex-wrap: wrap;
+  }
+}
+
+
+/* Keep group header actions aligned */
+.group-hero-compact {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 16px;
+  padding: 12px 20px !important;
+}
+
+.hero-actions-compact {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  justify-content: flex-end !important;
+  flex-wrap: nowrap !important;
+  gap: 10px;
+}
+
+.notification-button-wrapper {
+  display: flex;
+  align-items: center;
+  margin: 0 !important;
+  padding: 0;
+}
+
+.notification-button-wrapper>button {
+  margin: 0 !important;
+  white-space: nowrap;
+}
+
+.notification-status {
+  position: absolute;
+  margin-top: 70px;
+  font-size: 11px;
+  max-width: 220px;
+}
+
+.hero-actions-compact>button {
+  white-space: nowrap;
+}
+
+@media (max-width: 650px) {
+  .group-hero-compact {
+    flex-wrap: wrap !important;
+  }
+
+  .hero-actions-compact {
+    width: 100%;
+    justify-content: flex-start !important;
+  }
+}
+
+.sidebar-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  gap: 12px;
+}
+
+.sidebar-logout {
+  font-size: 12px;
+  padding: 7px 12px;
+  white-space: nowrap;
+}

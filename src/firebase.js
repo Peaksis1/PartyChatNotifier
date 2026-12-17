@@ -1,6 +1,10 @@
 
 import { initializeApp } from "firebase/app";
-import { getAuth } from "firebase/auth";
+import {
+    getAuth,
+    setPersistence,
+    browserLocalPersistence
+} from "firebase/auth";
 import { getFirestore } from "firebase/firestore";
 
 const firebaseConfig = {
@@ -20,9 +24,15 @@ console.log("🔥 KTBL FIREBASE CONFIG:", {
     appIdPresent: Boolean(firebaseConfig.appId),
     apiKeyPresent: Boolean(firebaseConfig.apiKey)
 });
+
 const app = initializeApp(firebaseConfig);
 
 export const auth = getAuth(app);
+export const authPersistenceReady = setPersistence(
+    auth,
+    browserLocalPersistence
+);
+
 export const db = getFirestore(app);
 
 export default app;

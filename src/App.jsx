@@ -1,10 +1,7 @@
 
 import { useEffect, useState } from "react";
 
-import {
-  onAuthStateChanged,
-  signInAnonymously
-} from "firebase/auth";
+import { onAuthStateChanged } from "firebase/auth";
 
 import {
   collection,
@@ -16,7 +13,9 @@ import {
 } from "firebase/firestore";
 
 import NotificationButton from "./NotificationButton";
-import { auth, db } from "./firebase";
+import { auth, authPersistenceReady, db } from "./firebase";
+import AuthScreen from "./AuthScreen";
+import { logoutAccount } from "./auth";
 import {
   createGroup,
   joinGroup,
@@ -62,22 +61,39 @@ function App() {
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
 
-  // Firebase anonymous authentication
+  // Firebase persistent account authentication
   useEffect(() => {
-    return onAuthStateChanged(auth, async currentUser => {
-      try {
-        const activeUser =
-          currentUser || (await signInAnonymously(auth)).user;
+    let cancelled = false;
+    let unsubscribe;
 
-        console.log("AUTHENTICATED USER:", activeUser.uid);
-        setUser(activeUser);
+    async function initializeAuth() {
+      try {
+        await authPersistenceReady;
+
+        if (cancelled) return;
+
+        unsubscribe = onAuthStateChanged(auth, currentUser => {
+          console.log(
+            "AUTH STATE CHANGED:",
+            currentUser?.uid || "NOT SIGNED IN"
+          );
+
+          setUser(currentUser);
+          setLoading(false);
+        });
       } catch (err) {
-        console.error("AUTHENTICATION ERROR:", err);
+        console.error("AUTHENTICATION INITIALIZATION ERROR:", err);
         setError(err.message);
-      } finally {
         setLoading(false);
       }
-    });
+    }
+
+    initializeAuth();
+
+    return () => {
+      cancelled = true;
+      if (unsubscribe) unsubscribe();
+    };
   }, []);
 
   // Listen to all groups belonging to this user
@@ -122,13 +138,17 @@ function App() {
             ? savedGroupId
             : items[0].id;
 
-          if (!activeGroupId || !items.some(item => item.id === activeGroupId)) {
+          if (
+            !activeGroupId ||
+            !items.some(item => item.id === activeGroupId)
+          ) {
             console.log("SELECTING DEFAULT GROUP:", nextGroupId);
             setActiveGroupId(nextGroupId);
           }
         } else {
-          setActiveGroupId("");
-          setView("dashboard");
+          localStorage.removeItem("ktblGroupId");
+          localStorage.removeItem("ktblNickname");
+          localStorage.removeItem("ktblInviteCode");
         }
       },
       err => {
@@ -139,45 +159,6 @@ function App() {
     );
 
     return () => unsubscribe();
-  }, [user]);
-
-  // Migrate the previously stored group into the new group index
-  useEffect(() => {
-    if (!user) return;
-
-    const legacyGroupId = localStorage.getItem("ktblGroupId");
-
-    if (!legacyGroupId) return;
-
-    let cancelled = false;
-
-    async function migrate() {
-      try {
-        console.log("CHECKING LEGACY GROUP MIGRATION:", legacyGroupId);
-
-        const indexRef = doc(
-          db,
-          "userGroups",
-          user.uid,
-          "groups",
-          legacyGroupId
-        );
-
-        const indexSnap = await getDoc(indexRef);
-
-        if (cancelled || indexSnap.exists()) return;
-
-        await migrateLegacyGroup(user, legacyGroupId);
-      } catch (err) {
-        console.error("LEGACY GROUP MIGRATION ERROR:", err);
-      }
-    }
-
-    migrate();
-
-    return () => {
-      cancelled = true;
-    };
   }, [user]);
 
   // Validate invitation and retrieve group name
@@ -430,7 +411,7 @@ function App() {
     }
   }
 
-  // Send ping
+  // Send ping from the activity section
   async function handlePing(e) {
     e.preventDefault();
 
@@ -453,6 +434,8 @@ function App() {
         myNickname,
         pingMessage.trim()
       );
+
+      setPingMessage("");
     } catch (err) {
       console.error("PING ERROR:", err);
       setError(err.message);
@@ -523,11 +506,7 @@ function App() {
   }
 
   if (!user) {
-    return (
-      <main className="loading-screen">
-        <p className="error-text">Could not connect: {error}</p>
-      </main>
-    );
+    return <AuthScreen />;
   }
 
   const myNickname =
@@ -589,7 +568,7 @@ function App() {
               </form>
 
               <p className="tiny-note">
-                No account or registration required.
+                Your account is ready. Choose your gaming nickname to join.
               </p>
             </>
           )}
@@ -623,43 +602,29 @@ function App() {
   return (
     <div className="app-shell">
       <aside className="sidebar">
-        <button
-          className="brand brand-button"
-          onClick={() => setView("dashboard")}
-        >
-          <span className="brand-icon">🎮</span>
-          <span>KTBL</span>
-        </button>
+        <div className="sidebar-top">
+          <button className="brand brand-button" onClick={() => setView("dashboard")}>
+            <span className="brand-icon">🎮</span>
+            <span>KTBL</span>
+          </button>
 
+          <button
+            className="btn btn-ghost sidebar-logout"
+            onClick={async () => {
+              try {
+                await logoutAccount();
+                console.log("USER LOGGED OUT SUCCESSFULLY");
+              } catch (err) {
+                console.error("LOGOUT ERROR:", err);
+                setError(err.message);
+              }
+            }}
+          >
+            Log out
+          </button>
+        </div>
         <div className="sidebar-label">YOUR SQUADS</div>
 
-        <div className="sidebar-groups">
-          {userGroups.map((item, index) => (
-            <button
-              key={item.id}
-              className={`sidebar-group ${activeGroupId === item.id && view === "group"
-                ? "active"
-                : ""
-                }`}
-              onClick={() => openGroup(item.id)}
-            >
-              <span className="group-avatar">
-                {item.name?.charAt(0)?.toUpperCase() || "G"}
-              </span>
-
-              <span className="sidebar-group-name">
-                {item.name}
-                {index === 0 && (
-                  <small>Latest</small>
-                )}
-              </span>
-            </button>
-          ))}
-
-          {!groupsLoading && userGroups.length === 0 && (
-            <p className="sidebar-empty">No groups yet.</p>
-          )}
-        </div>
 
         <div className="sidebar-actions">
           <button
@@ -684,19 +649,8 @@ function App() {
       </aside>
 
       <main className="main-content">
-        <header className="topbar">
-          <div>
-            <div className="eyebrow">YOUR GAMING SPACE</div>
-            <div className="topbar-title">KTBL <span>🎮</span></div>
-          </div>
 
-          <button
-            className="btn btn-ghost"
-            onClick={() => setView("dashboard")}
-          >
-            <span>⌂</span> All groups
-          </button>
-        </header>
+
 
         {error && (
           <div className="error-banner">
@@ -751,9 +705,7 @@ function App() {
                         </div>
 
                         {index === 0 && (
-                          <span className="latest-tag">
-                            LATEST
-                          </span>
+                          <span className="latest-tag">LATEST</span>
                         )}
                       </div>
 
@@ -866,16 +818,20 @@ function App() {
               ← All groups
             </button>
 
-            <div className="group-hero">
-              <div>
+
+            <div className="group-hero group-hero-compact">
+              <div className="group-hero-info">
                 <div className="eyebrow">YOUR SQUAD</div>
-                <h1>{group?.name || selectedGroup?.name || "Loading group..."}<span className="accent">.</span></h1>
+                <h1>
+                  {group?.name || selectedGroup?.name || "Loading group..."}
+                  <span className="accent">.</span>
+                </h1>
                 <p className="muted">
                   {members.length} member(s) · You're in the squad
                 </p>
               </div>
 
-              <div className="hero-actions">
+              <div className="hero-actions hero-actions-compact">
                 <NotificationButton
                   groupId={activeGroupId}
                   user={user}
@@ -890,62 +846,54 @@ function App() {
               </div>
             </div>
 
-            <div className="group-layout">
-              <div className="group-main-column">
-                <section className="content-panel ping-panel">
+
+            <div className="group-layout group-layout-redesigned">
+              <div className="group-main-column group-main-full">
+
+                {/* Combined ping composer and activity */}
+
+                {/* Activity section */}
+                <section className="content-panel activity-panel-full">
                   <div className="panel-heading">
                     <div>
-                      <div className="eyebrow">LET THEM KNOW</div>
-                      <h2>Who's playing?</h2>
+                      <h2>What's happening?</h2>
                     </div>
-                    <span className="panel-emoji">🎮</span>
-                  </div>
 
-                  <form onSubmit={handlePing} className="ping-form">
-                    <textarea
-                      className="field"
-                      rows={3}
-                      value={pingMessage}
-                      onChange={e => setPingMessage(e.target.value)}
-                      maxLength={160}
-                      placeholder="Anyone up for a game?"
-                    />
-
-                    <button
-                      className="btn btn-primary"
-                      disabled={busy || !pingMessage.trim()}
-                    >
-                      {busy ? "Sending..." : "Send ping →"}
-                    </button>
-                  </form>
-                </section>
-
-                <section className="content-panel">
-                  <div className="panel-heading">
-                    <div>
-                      <div className="eyebrow">SQUAD ACTIVITY</div>
-                      <h2>Latest ping</h2>
-                    </div>
                     <span className="live-tag">
                       <span className="online-dot" /> LIVE
                     </span>
                   </div>
 
-                  {activity ? (
-                    <>
-                      <div className="activity-message">
-                        <div className="activity-avatar">
-                          {activity.senderNickname?.charAt(0)?.toUpperCase() || "P"}
-                        </div>
+                  {!activity ? (
+                    <div className="empty-activity">
+                      <span>💬</span>
+                      <p>No activity yet.</p>
+                      <small>Be the first to get your squad together.</small>
 
-                        <div>
-                          <strong>{activity.senderNickname}</strong>
-                          <p>{activity.message}</p>
-                        </div>
-                      </div>
+                      <form onSubmit={handlePing} className="ping-form">
+                        <textarea
+                          className="field"
+                          rows={2}
+                          value={pingMessage}
+                          onChange={e => setPingMessage(e.target.value)}
+                          maxLength={160}
+                          placeholder="Anyone up for a game?"
+                        />
+
+                        <button
+                          className="btn btn-primary"
+                          disabled={busy || !pingMessage.trim()}
+                        >
+                          {busy ? "Starting..." : "Start a ping →"}
+                        </button>
+                      </form>
+                    </div>
+                  ) : (
+                    <>
+
 
                       <div className="response-section">
-                        <h3>Squad responses</h3>
+
 
                         {Object.entries(responses).length === 0 ? (
                           <p className="muted">
@@ -986,77 +934,75 @@ function App() {
                         </form>
                       </div>
                     </>
-                  ) : (
-                    <div className="empty-activity">
-                      <span>💬</span>
-                      <p>No activity yet.</p>
-                      <small>Send the first ping to get things started.</small>
-                    </div>
                   )}
                 </section>
+
+              </div>
+            </div>
+
+            {/* Full-width members section */}
+            <section className="content-panel members-panel-full">
+              <div className="panel-heading">
+                <div>
+                  <div className="eyebrow">THE PLAYERS</div>
+                  <h2>Squad members</h2>
+                </div>
+
+                <span className="count-tag">{members.length}</span>
               </div>
 
-              <aside className="group-side-column">
-                <section className="content-panel">
-                  <div className="panel-heading">
-                    <div>
-                      <div className="eyebrow">THE PLAYERS</div>
-                      <h2>Members</h2>
+              <div className="member-list member-grid-full">
+                {members.map(member => (
+                  <div key={member.uid} className="member-item">
+                    <div className="member-avatar">
+                      {member.nickname?.charAt(0)?.toUpperCase() || "P"}
                     </div>
-                    <span className="count-tag">{members.length}</span>
+
+                    <div className="member-details">
+                      <strong>{member.nickname}</strong>
+                      <small>
+                        {member.uid === user.uid ? "You" : "Squad member"}
+                      </small>
+                    </div>
+
+                    {member.uid === user.uid && (
+                      <span className="you-tag">YOU</span>
+                    )}
                   </div>
+                ))}
+              </div>
+            </section>
 
-                  <div className="member-list">
-                    {members.map(member => (
-                      <div key={member.uid} className="member-item">
-                        <div className="member-avatar">
-                          {member.nickname?.charAt(0)?.toUpperCase() || "P"}
-                        </div>
+            {/* Other squads */}
+            <section className="content-panel other-groups-panel other-groups-full">
+              <div className="eyebrow">MORE SQUADS</div>
+              <h2>Switch group</h2>
 
-                        <div className="member-details">
-                          <strong>{member.nickname}</strong>
-                          <small>
-                            {member.uid === user.uid ? "You" : "Squad member"}
-                          </small>
-                        </div>
+              <div className="switch-group-list">
+                {userGroups
+                  .filter(item => item.id !== activeGroupId)
+                  .map(item => (
+                    <button
+                      key={item.id}
+                      className="switch-group"
+                      onClick={() => openGroup(item.id)}
+                    >
+                      <span className="group-avatar">
+                        {item.name?.charAt(0)?.toUpperCase() || "G"}
+                      </span>
+                      <span>{item.name}</span>
+                      <span>→</span>
+                    </button>
+                  ))}
+              </div>
 
-                        {member.uid === user.uid && (
-                          <span className="you-tag">YOU</span>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                </section>
-
-                <section className="content-panel other-groups-panel">
-                  <div className="eyebrow">MORE SQUADS</div>
-                  <h2>Switch group</h2>
-
-                  {userGroups
-                    .filter(item => item.id !== activeGroupId)
-                    .map(item => (
-                      <button
-                        key={item.id}
-                        className="switch-group"
-                        onClick={() => openGroup(item.id)}
-                      >
-                        <span className="group-avatar">
-                          {item.name?.charAt(0)?.toUpperCase() || "G"}
-                        </span>
-                        <span>{item.name}</span>
-                        <span>→</span>
-                      </button>
-                    ))}
-
-                  <button
-                    className="create-another"
-                    onClick={() => setView("create")}
-                  >
-                    ＋ Create another group
-                  </button>
-                </section>
-              </aside>
-            </div>
+              <button
+                className="create-another"
+                onClick={() => setView("create")}
+              >
+                ＋ Create another group
+              </button>
+            </section>
           </section>
         )}
       </main>
